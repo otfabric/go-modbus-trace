@@ -19,7 +19,7 @@ jobs:
       docsync-version: v0.4.0
       # No policy.yml in this repository: this job runs otfabric-policy, so
       # Markdown-only changes still get the Policy check.
-      policy-version: v1.6.1
+      policy-version: v1.7.0
     secrets: inherit
 
   docs-cli:
@@ -28,5 +28,5 @@ jobs:
     with:
       module-dir: cmd/mbtracectl
       docsync-version: v0.4.0
-      policy-version: v1.6.1
+      policy-version: v1.7.0
     secrets: inherit
