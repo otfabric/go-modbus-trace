@@ -1,5 +1,19 @@
 # go-modbus-trace Releases
 
+## v0.9.6
+
+**Date:** 2026-11-30
+**Previous release:** v0.9.5
+
+No library code changes.
+
+### Changed
+
+- Tests use go-modbus v1.25.0 (was v1.24.0) (go-modbus RELEASE.md, v1.24.1..v1.25.0). The library does not import go-modbus outside tests, and `mbtracectl` does not depend on it. v1.25.0 adds `ConnectionID` and `RequestSeq` to the server's request structs and a cause on a handler's context (`ErrServerStopped`, `ErrConnectionClosed`, `ErrConnectionEnded`, `DecisionEnded`); nothing changes on the wire. The go-modbus round trips in `trace/gomodbus_test.go`, `export/mbcapexport/replay_test.go` and `e2e` read none of them and pass unchanged.
+- The `mbtracectl` archives of this release are built on go-modbus-trace v0.9.5, whose library code is the same as v0.9.6; `cmd/mbtracectl` moves to v0.9.6 after the release, as for earlier versions.
+
+---
+
 ## v0.9.5
 
 **Date:** 2026-11-30
