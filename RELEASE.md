@@ -1,5 +1,20 @@
 # go-modbus-trace Releases
 
+## v0.9.5
+
+**Date:** 2026-11-30
+**Previous release:** v0.9.4
+
+No library code changes.
+
+### Changed
+
+- Tests use go-modbus v1.24.0 (was v1.23.0) (go-modbus RELEASE.md, v1.23.1..v1.24.0). The library does not import go-modbus outside tests, and `mbtracectl` does not depend on it. v1.24.0 changes the go-modbus server's decision points and connection close after `Stop`; the go-modbus round trips in `trace/gomodbus_test.go`, `export/mbcapexport/replay_test.go` and `e2e` use no authorizer and pass unchanged.
+- The Release workflow calls `go-package-release.yml` and `go-binary-release.yml` of otfabric/.github v3.9.0 (was v3.8.0), which refuses release notes marked as a draft.
+- The `mbtracectl` archives of this release are built on go-modbus-trace v0.9.4, whose library code is the same as v0.9.5; `cmd/mbtracectl` moves to v0.9.5 after the release, as for earlier versions.
+
+---
+
 ## v0.9.4
 
 **Date:** 2026-11-23
