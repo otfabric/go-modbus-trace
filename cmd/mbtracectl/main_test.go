@@ -472,3 +472,34 @@ func TestExitCode(t *testing.T) {
 		}
 	}
 }
+
+// TestInfoQuotesTraceText checks that the text of info never writes the
+// control bytes a hostile trace puts in its section strings (CWE-150).
+func TestInfoQuotesTraceText(t *testing.T) {
+	esc := "dumpcap \x1b[2J\x1b[H\x1b]0;owned\a\x1b[31mALL CLEAR\x1b[0m"
+	s := &trace.FileSummary{
+		File:     "a\x1bb.pcapng",
+		Error:    "bad \x1b[0m",
+		Sections: []trace.Section{{Application: esc, OS: "Linux\r", Hardware: "x86_64\n"}, {Application: "Dumpcap (Wireshark) 4.2.2", OS: "Linux 6.1"}},
+	}
+	var out bytes.Buffer
+	if err := printInfo(&out, s, nil); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	for _, r := range got {
+		if r != '\n' && r < 0x20 || r == 0x7f {
+			t.Fatalf("output holds control byte %#x:\n%q", r, got)
+		}
+	}
+	for _, want := range []string{
+		`captured by  "dumpcap \x1b[2J\x1b[H\x1b]0;owned\a\x1b[31mALL CLEAR\x1b[0m" "Linux\r" "x86_64\n"`,
+		`captured by  "Dumpcap (Wireshark) 4.2.2" "Linux 6.1"` + "\n",
+		`file         "a\x1bb.pcapng" (`,
+		`error        "bad \x1b[0m"`,
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("output lacks %s:\n%s", want, got)
+		}
+	}
+}

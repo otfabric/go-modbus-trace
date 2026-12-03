@@ -12,6 +12,8 @@ import (
 	"strings"
 	"text/tabwriter"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -206,7 +208,7 @@ func printInfo(w io.Writer, s *trace.FileSummary, flows []trace.Flow) error {
 	if s.Gzip {
 		format += ", gzip"
 	}
-	p("file", "%s (%s, %d bytes)", s.File, format, s.InputBytes)
+	p("file", "%s (%s, %d bytes)", printable(s.File), format, s.InputBytes)
 	p("sha256", "%s", s.SHA256)
 	p("packets", "%d (%d bytes captured)", s.Packets, s.Bytes)
 	if s.First != nil {
@@ -223,8 +225,17 @@ func printInfo(w io.Writer, s *trace.FileSummary, flows []trace.Flow) error {
 		p("interface", "%s", line)
 	}
 	for _, sec := range s.Sections {
+		// The section strings come from the trace (shb_userappl, shb_os,
+		// shb_hardware): quoted like the interface name, so that control
+		// bytes in a hostile trace never reach the terminal raw.
+		var by []string
+		for _, x := range []string{sec.Application, sec.OS, sec.Hardware} {
+			if x != "" {
+				by = append(by, strconv.Quote(x))
+			}
+		}
 		if sec.Application != "" || sec.OS != "" {
-			p("captured by", "%s %s %s", sec.Application, sec.OS, sec.Hardware)
+			p("captured by", "%s", strings.Join(by, " "))
 		}
 	}
 	if s.Snaplen.TruncatedPackets > 0 {
@@ -247,9 +258,20 @@ func printInfo(w io.Writer, s *trace.FileSummary, flows []trace.Flow) error {
 		p("reader", "%d simple packets (no time), %d damaged blocks skipped, truncated tail %v", r.SimplePackets, r.SkippedBlocks, r.TruncatedTail)
 	}
 	if s.Error != "" {
-		p("error", "%s", s.Error)
+		p("error", "%s", printable(s.Error))
 	}
 	return tw.Flush()
+}
+
+// printable returns s as it is when every rune of it is printable, and
+// quoted otherwise, so that no control byte reaches the terminal raw.
+func printable(s string) string {
+	for _, r := range s {
+		if r == utf8.RuneError || !unicode.IsPrint(r) {
+			return strconv.Quote(s)
+		}
+	}
+	return s
 }
 
 // kv prints non-zero counters in key order, or "none".

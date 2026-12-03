@@ -1,5 +1,18 @@
 # go-modbus-trace Releases
 
+## v0.9.7
+
+**Date:** 2026-12-03
+**Previous release:** v0.9.6
+
+No library code changes.
+
+### Security
+
+- `mbtracectl info` (text output) printed the Application, OS and Hardware strings of a pcapng section header (`shb_userappl`, `shb_os`, `shb_hardware`) as raw bytes on the "captured by" line, so a trace from another party could send terminal escape sequences to the terminal: change the window title, clear the screen or overwrite the lines above it (CWE-150). They are now quoted like the interface name (`"Dumpcap (Wireshark) 4.2.2" "Linux 6.1"`), and the file name and the error line are quoted when they hold a byte that is not printable. `--json` and the `flows`, `summary` and `timeline` commands were not affected. Reported by Scott Algatt.
+
+---
+
 ## v0.9.6
 
 **Date:** 2026-11-30
