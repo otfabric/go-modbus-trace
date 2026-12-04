@@ -15,6 +15,6 @@ The sentinels this module exports. Test them with `errors.Is`. A malformed packe
 | `ErrTransactionSelection` | `export/subtrace` | A sub-trace selects connections and a time window, not transactions. |
 | `ErrUnknownFormat` | `export/timeline` | The timeline format is unknown. |
 
-`trace.InternalError` is not an error value: it is a record in the summary of a panic recovered while decoding one packet. This is a bug, so please report it. A call of the caller's `Sink` that does not return normally is recorded the same way; that one is the sink's.
+`trace.InternalError` is not an error value: it is a record in the summary of a panic recovered while decoding one packet. This is a bug, so please report it. A panic in a call of the caller's `Sink`, `Options.FirstPacket` or `ScanOptions.Progress` is recorded the same way, with a message that starts with `sink: `, `FirstPacket: ` or `Progress: `; that one is the caller's.
 
 `mbtracectl` exit codes: [cmd/mbtracectl/docs/exitcodes.md](cmd/mbtracectl/docs/exitcodes.md).

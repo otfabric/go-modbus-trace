@@ -44,6 +44,9 @@ func scan(ctx context.Context, f *File, o ScanOptions, hook aduHook, an *analysi
 		o.ServerPorts = DefaultServerPorts
 	}
 	sc := &scanner{o: o, lim: lim, hook: hook, an: an, sum: &FileSummary{Unsupported: map[string]uint64{}}}
+	if an != nil {
+		an.sc = sc
+	}
 	dec := link.NewDecoder(lim.FragmentBudget)
 	tr := flow.NewTracker(flow.Limits{MaxConns: lim.MaxConns, BufferPerDir: lim.BufferPerDir, BufferTotal: lim.BufferTotal,
 		TailKeep: flow.DefaultLimits.TailKeep}, sc)
@@ -54,73 +57,81 @@ func scan(ctx context.Context, f *File, o ScanOptions, hook aduHook, an *analysi
 		nextProg int64 = 4 << 20
 	)
 	for i, pt := range f.parts {
-		rc, err := pt.open()
-		if err != nil {
-			return nil, nil, err
-		}
-		rd, err := pcapio.NewReader(rc, lim.reader())
-		if err != nil {
-			_ = rc.Close()
-			if len(f.parts) > 1 {
-				err = fmt.Errorf("%s: %w", pt.name(), err)
+		// readPart closes the input whichever way it ends, also when a
+		// callback panics outside a guard or calls runtime.Goexit.
+		stop, err := func() (stop bool, err error) {
+			rc, err := pt.open()
+			if err != nil {
+				return true, err
 			}
-			return nil, nil, err
-		}
-		done := ctx.Done()
-		var p pcapio.Packet
-		var seg link.Segment
-		for {
-			select {
-			case <-done:
-				_ = rc.Close()
-				return nil, nil, ctx.Err()
-			default:
-			}
-			if err := rd.Next(&p); err != nil {
-				if !errors.Is(err, io.EOF) {
-					readErr = fmt.Errorf("%s: %w", pt.name(), err)
-					sc.sum.Error = readErr.Error()
+			defer func() { _ = rc.Close() }()
+			rd, err := pcapio.NewReader(rc, lim.reader())
+			if err != nil {
+				if len(f.parts) > 1 {
+					err = fmt.Errorf("%s: %w", pt.name(), err)
 				}
-				break
+				return true, err
 			}
-			p.Part = uint16(i)
-			s := sc.sum
-			s.Packets++
-			s.Bytes += uint64(len(p.Data))
-			if p.Truncated() {
-				s.Snaplen.TruncatedPackets++
-			}
-			if p.HasTime {
-				t := p.TimeNS
-				if s.First == nil || t < s.First.UnixNano() {
-					if s.First == nil && an != nil && an.o.FirstPacket != nil {
-						an.o.FirstPacket(time.Unix(0, t).UTC())
+			done := ctx.Done()
+			var p pcapio.Packet
+			var seg link.Segment
+			for {
+				select {
+				case <-done:
+					return true, ctx.Err()
+				default:
+				}
+				if err := rd.Next(&p); err != nil {
+					if !errors.Is(err, io.EOF) {
+						readErr = fmt.Errorf("%s: %w", pt.name(), err)
+						sc.sum.Error = readErr.Error()
 					}
-					s.First = tm(t)
+					break
 				}
-				if s.Last == nil || t > s.Last.UnixNano() {
-					s.Last = tm(t)
+				p.Part = uint16(i)
+				s := sc.sum
+				s.Packets++
+				s.Bytes += uint64(len(p.Data))
+				if p.Truncated() {
+					s.Snaplen.TruncatedPackets++
 				}
-				if lastNS != 0 && t < lastNS {
-					s.TimeBackwards++
+				if p.HasTime {
+					t := p.TimeNS
+					if s.First == nil || t < s.First.UnixNano() {
+						if s.First == nil && an != nil && an.o.FirstPacket != nil {
+							sc.call(p.Frame, "FirstPacket", func() { an.o.FirstPacket(time.Unix(0, t).UTC()) })
+						}
+						s.First = tm(t)
+					}
+					if s.Last == nil || t > s.Last.UnixNano() {
+						s.Last = tm(t)
+					}
+					if lastNS != 0 && t < lastNS {
+						s.TimeBackwards++
+					}
+					lastNS = t
 				}
-				lastNS = t
+				sc.packet(dec, tr, &p, &seg)
+				if an != nil && an.err != nil {
+					return true, an.err
+				}
+				if o.Progress != nil && read+rd.InputBytes() >= nextProg {
+					sc.call(p.Frame, "Progress", func() { o.Progress(read+rd.InputBytes(), f.Size()) })
+					nextProg = read + rd.InputBytes() + 4<<20
+				}
 			}
-			sc.packet(dec, tr, &p, &seg)
+			read += rd.InputBytes()
+			sc.finishPart(i, pt, rd)
+			return readErr != nil, nil // a damaged file ends the pass: what follows is not continuous
+		}()
+		if err != nil {
 			if an != nil && an.err != nil {
-				_ = rc.Close()
-				return sc.sum, nil, an.err
+				return sc.sum, nil, err
 			}
-			if o.Progress != nil && read+rd.InputBytes() >= nextProg {
-				o.Progress(read+rd.InputBytes(), f.Size())
-				nextProg = read + rd.InputBytes() + 4<<20
-			}
+			return nil, nil, err
 		}
-		read += rd.InputBytes()
-		sc.finishPart(i, pt, rd)
-		_ = rc.Close()
-		if readErr != nil {
-			break // a damaged file ends the pass: what follows is not continuous
+		if stop {
+			break
 		}
 	}
 	sc.guard(0, tr.Finish)
@@ -152,6 +163,7 @@ type scanner struct {
 	dropped uint64 // connections left out of flows by Limits.MaxFlows
 	q       Quality
 	order   uint32
+	frame   uint64 // the frame guard runs for: where a sink call that panics is recorded
 }
 
 // packet decodes one packet; a panic is recovered and counted.
@@ -169,15 +181,34 @@ func (sc *scanner) packet(dec *link.Decoder, tr *flow.Tracker, p *pcapio.Packet,
 // guard runs fn and records a panic as an internal error of frame (0: the
 // end of the trace), so one bad packet never ends the pass.
 func (sc *scanner) guard(frame uint64, fn func()) {
+	sc.frame = frame
 	defer func() {
 		if r := recover(); r != nil {
-			sc.sum.InternalErrorCount++
-			if len(sc.sum.InternalErrors) < maxInternalErrors {
-				sc.sum.InternalErrors = append(sc.sum.InternalErrors, InternalError{Frame: frame, Message: fmt.Sprint(r)})
-			}
+			sc.internalError(frame, fmt.Sprint(r))
 		}
 	}()
 	fn()
+}
+
+// call runs the application callback named what, outside the decoding of a
+// packet, and records a panic in it as an internal error of frame that
+// names the callback.
+func (sc *scanner) call(frame uint64, what string, fn func()) {
+	defer func() {
+		if r := recover(); r != nil {
+			sc.internalError(frame, what+": "+fmt.Sprint(r))
+		}
+	}()
+	fn()
+}
+
+// internalError counts a recovered panic and keeps the first
+// maxInternalErrors of them.
+func (sc *scanner) internalError(frame uint64, msg string) {
+	sc.sum.InternalErrorCount++
+	if len(sc.sum.InternalErrors) < maxInternalErrors {
+		sc.sum.InternalErrors = append(sc.sum.InternalErrors, InternalError{Frame: frame, Message: msg})
+	}
 }
 
 // finishPart adds one input's facts to the summary.

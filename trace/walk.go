@@ -43,8 +43,11 @@ func (nullHandler) Close(*flow.Conn)                                 {}
 // Walk reads every packet of the trace once and tells fn which TCP
 // connection each belongs to (connection IDs are the same as Scan's). It
 // does not reassemble or frame; a sub-trace extractor uses it. fn is called
-// synchronously on the goroutine that runs the walk; an error from it stops
-// the walk and is returned.
+// synchronously on the goroutine that runs the walk, one call at a time; an
+// error from it stops the walk and is returned. A panic in fn is not
+// recovered: it reaches the caller of Walk, as a runtime.Goexit in fn ends
+// the walk's goroutine, and in both cases the input being read is closed
+// first. fn may start other passes on the same File.
 //
 // Packets come in file order, with one exception: the IP fragments of a
 // datagram are held until the fragment that completes it, and then given
@@ -58,17 +61,22 @@ func Walk(ctx context.Context, f *File, o ScanOptions, fn func(p *RawPacket) err
 	tr := flow.NewTracker(flow.Limits{MaxConns: lim.MaxConns, BufferPerDir: lim.BufferPerDir, BufferTotal: lim.BufferTotal}, nullHandler{})
 	w := &walker{ctx: ctx, lim: lim, dec: dec, tr: tr, fn: fn}
 	for i, pt := range f.parts {
-		rc, err := pt.open()
-		if err != nil {
-			return err
-		}
-		err = w.part(i, pt, rc)
-		_ = rc.Close()
-		if err != nil {
+		if err := w.open(i, pt); err != nil {
 			return err
 		}
 	}
 	return ctx.Err()
+}
+
+// open walks one input file and closes it whichever way the walk ends, also
+// when fn panics or calls runtime.Goexit.
+func (w *walker) open(i int, pt *part) error {
+	rc, err := pt.open()
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rc.Close() }()
+	return w.part(i, pt, rc)
 }
 
 type walker struct {

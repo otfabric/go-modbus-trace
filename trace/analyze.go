@@ -4,6 +4,7 @@ package trace
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
@@ -28,7 +29,10 @@ type Options struct {
 	OmitPDU bool
 	// FirstPacket, if set, is called once with the time of the first
 	// timestamped packet, before any event that follows it (for selections
-	// relative to the start of the trace).
+	// relative to the start of the trace). It is called like a Sink: on the
+	// goroutine of the pass, with nothing held; a panic in it is counted in
+	// FileSummary.InternalErrors with a message starting "FirstPacket: " and
+	// the pass goes on.
 	FirstPacket func(time.Time)
 }
 
@@ -41,11 +45,18 @@ type Options struct {
 // afterwards, so a sink may keep them and may change them. A sink may call
 // File.Frames and start other passes on the same File.
 //
-// Event must return normally. A call that does not is contained like the
-// decoding of a packet that does not: it is counted and listed in
-// FileSummary.InternalErrors, what that packet still had to deliver may be
-// lost, and the pass goes on and returns no error for it. To stop a pass,
+// Event must return normally. A call that panics is contained: that one
+// event is lost, the panic is counted and listed in
+// FileSummary.InternalErrors with a message starting "sink: ", the state
+// change that emitted the event completes, and the pass goes on with the
+// same events as without the panic and returns no error for it. A call
+// that ends its goroutine with runtime.Goexit ends the pass with it: the
+// input being read is closed and Analyze does not return. To stop a pass,
 // return an error.
+//
+// Nothing else waits for a sink: there is no lock held, no deadline and no
+// other goroutine of the library. The pass checks its context only between
+// packets, so a sink that blocks holds up its own pass, and only that.
 type Sink interface {
 	Event(e *model.Event) error
 }
@@ -98,6 +109,7 @@ func Analyze(ctx context.Context, f *File, o Options, sink Sink) (*FileSummary, 
 }
 
 type analysis struct {
+	sc     *scanner // the pass: where a sink call that panics is recorded
 	o      Options
 	sink   Sink
 	flows  map[uint32]bool
@@ -197,7 +209,20 @@ func (an *analysis) emit(e *model.Event) {
 	}
 	an.seq++
 	e.Seq, e.SchemaVersion = an.seq, model.SchemaVersion
-	an.err = an.sink.Event(e)
+	an.err = an.deliver(e)
+}
+
+// deliver calls the sink. A call that does not return normally is recorded
+// as an internal error of the frame being decoded, naming the sink, and the
+// state change that emitted the event completes: only the event is lost.
+func (an *analysis) deliver(e *model.Event) (err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			an.sc.internalError(an.sc.frame, "sink: "+fmt.Sprint(r))
+			err = nil
+		}
+	}()
+	return an.sink.Event(e)
 }
 
 // framerWindow is how far back from the end of the delivered bytes a framer

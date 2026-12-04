@@ -12,6 +12,10 @@ A pure-Go library and CLI that reads **packet traces** (pcap and pcapng files re
 
 It never captures live and never sends anything: the trace is its only input. The desktop application [otfabric/modbus-trace-explorer](https://github.com/otfabric/modbus-trace-explorer) is built on this library; the CLI `mbtracectl` is the headless way to use it on a gateway or in CI.
 
+## Organisation standards
+
+This repository follows **otfabric/engineering policy 1.9**, profile **protocol-library** (`.otfabric/policy.yaml`, mode `enforce`).
+
 ## Read these, in this order
 
 1. `docs/REQUIREMENTS.md`: what to build, numbered requirements (L1..), acceptance tests (LA1..).

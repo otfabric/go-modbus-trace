@@ -106,7 +106,7 @@ A damaged file ends the scan with the results so far and an error wrapping ErrCo
 func Walk(ctx context.Context, f *File, o ScanOptions, fn func(p *RawPacket) error) error
 ```
 
-Walk reads every packet of the trace once and tells fn which TCP connection each belongs to (connection IDs are the same as Scan's). It does not reassemble or frame; a sub-trace extractor uses it. fn is called synchronously on the goroutine that runs the walk; an error from it stops the walk and is returned.
+Walk reads every packet of the trace once and tells fn which TCP connection each belongs to (connection IDs are the same as Scan's). It does not reassemble or frame; a sub-trace extractor uses it. fn is called synchronously on the goroutine that runs the walk, one call at a time; an error from it stops the walk and is returned. A panic in fn is not recovered: it reaches the caller of Walk, as a runtime.Goexit in fn ends the walk's goroutine, and in both cases the input being read is closed first. fn may start other passes on the same File.
 
 Packets come in file order, with one exception: the IP fragments of a datagram are held until the fragment that completes it, and then given to fn, with the datagram's connection, just before it. Fragments of a datagram that never completes (or that the fragment budget dropped) come at the end of their file (or earlier, when the fragment budget lets them go) with Conn 0.
 
@@ -234,8 +234,8 @@ type FileSummary struct {
 	TSOSegments uint64 `json:"tso_segments"`
 	// InternalErrors are recovered panics, the first 100 of
 	// InternalErrorCount; a non-zero count is a bug worth reporting: in the
-	// library, or in the caller's Sink when it was a call of the sink that
-	// did not return normally.
+	// library, or in the caller's callback when the message starts with its
+	// name ("sink: ", "FirstPacket: ", "Progress: ").
 	InternalErrors     []InternalError `json:"internal_errors,omitempty"`
 	InternalErrorCount uint64          `json:"internal_error_count,omitempty"`
 	// Error is set when the read ended early on a damaged file: the text
@@ -374,7 +374,7 @@ type InternalError struct {
 }
 ```
 
-InternalError is a recovered panic while decoding one packet (Frame 0: while flushing at the end of the trace); a Sink call for that packet that did not return normally is recorded the same way.
+InternalError is a recovered panic while decoding one packet (Frame 0: while flushing at the end of the trace). A panic in a call of the caller's Sink, FirstPacket or Progress for that packet is recorded the same way, with a message that starts with the callback's name.
 
 ### type Limits
 
@@ -432,7 +432,10 @@ type Options struct {
 	OmitPDU bool
 	// FirstPacket, if set, is called once with the time of the first
 	// timestamped packet, before any event that follows it (for selections
-	// relative to the start of the trace).
+	// relative to the start of the trace). It is called like a Sink: on the
+	// goroutine of the pass, with nothing held; a panic in it is counted in
+	// FileSummary.InternalErrors with a message starting "FirstPacket: " and
+	// the pass goes on.
 	FirstPacket func(time.Time)
 }
 ```
@@ -516,7 +519,10 @@ type ScanOptions struct {
 	// Limits bound memory; zero fields take DefaultLimits.
 	Limits Limits
 	// Progress, if set, is called about every 4 MiB of input with the input
-	// bytes read and the total (-1 for a stream).
+	// bytes read and the total (-1 for a stream). It is called like a Sink:
+	// on the goroutine of the pass, one call at a time, with nothing held; a
+	// panic in it is counted in FileSummary.InternalErrors with a message
+	// starting "Progress: " and the pass goes on.
 	Progress func(read, total int64)
 }
 ```
@@ -549,7 +555,9 @@ Sink receives events in order of determination. An error stops the pass.
 
 Event is called synchronously on the goroutine that runs the pass, one call at a time: a sink needs no locking of its own, and a slow sink only slows the pass down. The event and everything it points to belong to the sink from the call on: the library neither reads nor changes them afterwards, so a sink may keep them and may change them. A sink may call File.Frames and start other passes on the same File.
 
-Event must return normally. A call that does not is contained like the decoding of a packet that does not: it is counted and listed in FileSummary.InternalErrors, what that packet still had to deliver may be lost, and the pass goes on and returns no error for it. To stop a pass, return an error.
+Event must return normally. A call that panics is contained: that one event is lost, the panic is counted and listed in FileSummary.InternalErrors with a message starting "sink: ", the state change that emitted the event completes, and the pass goes on with the same events as without the panic and returns no error for it. A call that ends its goroutine with runtime.Goexit ends the pass with it: the input being read is closed and Analyze does not return. To stop a pass, return an error.
+
+Nothing else waits for a sink: there is no lock held, no deadline and no other goroutine of the library. The pass checks its context only between packets, so a sink that blocks holds up its own pass, and only that.
 
 ### type SinkFunc
 
