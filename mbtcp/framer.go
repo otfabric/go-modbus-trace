@@ -112,7 +112,11 @@ func (r JunkReason) String() string {
 	return names[r]
 }
 
-// Sink receives what a framer finds.
+// Sink receives what a framer finds. Its methods are called synchronously
+// from Write, Gap and Close on the caller's goroutine, one call at a time,
+// with nothing of the framer's held; an ADU's PDU is valid only during the
+// call. A sink must not call Write, Gap or Close on the framer that calls
+// it. A panic in it reaches the caller of that method.
 type Sink interface {
 	ADU(a *ADU)
 	Resync(pos uint64, skipped int, c Confidence)

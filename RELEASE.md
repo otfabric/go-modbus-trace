@@ -1,5 +1,28 @@
 # go-modbus-trace Releases
 
+## v0.9.8
+
+**Date:** 2026-12-04
+**Previous release:** v0.9.7
+
+Callback failure containment in `trace`. The API is unchanged.
+
+### Fixed
+
+- A `Sink` that panicked at a connection's `conn.open` event left that connection without its decoding state, so every later packet of it was counted as an internal error and its transactions were lost. A panic in a call of the sink is now contained where the event is delivered: that event is lost, the state change that emitted it completes, and every other event is the one a clean pass delivers. The internal error's message starts with `sink: `.
+- A pass whose `Options.FirstPacket` or `ScanOptions.Progress` callback panicked, or whose `Sink`, `FirstPacket`, `Progress` or `Walk` callback called `runtime.Goexit`, left its input file open until the garbage collector finalized it. Every pass now closes its input whichever way it ends.
+
+### Changed
+
+- A panic in `Options.FirstPacket` or `ScanOptions.Progress` no longer reaches the caller: it is counted in `FileSummary.InternalErrors` with a message starting `FirstPacket: ` or `Progress: `, and the pass goes on, as for a `Sink`. A panic in a `Walk` callback still reaches the caller of `Walk`.
+
+### Documentation
+
+- The callback contract (goroutine, overlap, reentrancy, what nothing waits for, failure) in `docs/API.md` and on `trace.Sink`, `Options.FirstPacket`, `ScanOptions.Progress`, `trace.Walk` and `mbtcp.Sink`, which must not call back into its framer. `docs/TESTING.md` section 3c lists the callback isolation rows C1 to C12.
+- otfabric/engineering policy 1.9.
+
+---
+
 ## v0.9.7
 
 **Date:** 2026-12-03

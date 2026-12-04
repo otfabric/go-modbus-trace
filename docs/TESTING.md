@@ -81,6 +81,25 @@ The lifecycle contract rows of otfabric/engineering `standards/lifecycle.md`, fo
 | L14 Failure during startup | `TestOpenErrors` (`trace`): a pass that cannot open or recognise an input returns the error and closes what it opened | no descriptor count is asserted |
 | L15 Shutdown(ctx) | n/a | nothing runs after a pass returns |
 
+## 3c. Callback isolation matrix
+
+The callback regression rows C1 to C12 of otfabric/engineering `standards/concurrency.md` (policy 1.8, CONC-R01 and CONC-R02). The application code the library calls is a `trace.Sink`, `Options.FirstPacket`, `ScanOptions.Progress`, a `Walk` function and an `mbtcp.Sink` (inventory and contract: [API.md](API.md), Callbacks). Each runs synchronously on the goroutine of its own pass: the library holds no lock while it runs, starts no goroutine, has no execution budget, no `Close` and no deadline of its own, so each is a synchronous callback in the sense of requirement 3, on a goroutine that serves only its own pass.
+
+| Row | Covered by | |
+|---|---|---|
+| C1 A callback blocks indefinitely | n/a | the callback's pass is the only operation that waits for it: no shared worker, lock or budget exists, and other passes on the same `File` run on their own goroutines (`TestConcurrentUse`); the pass's context is checked between packets, so it is the caller who ends a pass whose callback blocks |
+| C2 A callback re-enters the API that called it | `TestCallbacksUseTheFile` (`trace`): a sink runs a `Scan` on the same `File` inside its pass, a `Walk` callback runs another `Walk`, with the documented results (the same summary and packet count) | an `mbtcp.Sink` must not call back into its framer (documented on `mbtcp.Sink`); the library's own sinks never do |
+| C3 A callback calls another API of the library | `TestCallbacksUseTheFile`: a sink reads `File.Frames` | no lock exists, so no lock order to invert |
+| C4 A callback calls `Close` | n/a | no type with a `Close` runs a callback (`File` has none; `mbtcp.Framer.Close` is the caller's, not re-entered) |
+| C5 Every execution reservation is occupied | n/a | no execution reservation or budget |
+| C6 Timeouts repeat under sustained load | n/a | no timeout and no goroutine, queue or reservation per callback |
+| C7 A result arrives after its deadline, session end or `Close` | n/a | no deadline, session or `Close`; a callback's result (a sink's error) is read when it returns, on the pass's goroutine |
+| C8 An observer or event consumer blocks or fails during a state change | `TestC10SinkPanicLosesOnlyItsEvent` (`trace`) for a consumer that fails: the state change completes and every other event is unchanged | a consumer that blocks holds up only its own pass (C1); no event is mandated by a specification |
+| C9 A store commits and then fails or stops responding | n/a | no store; the exporters write the caller's output synchronously within the pass |
+| C10 A callback panics or calls `runtime.Goexit` | `TestC10SinkPanicLosesOnlyItsEvent`: a sink that panics once at `conn.open`, at a transaction or at a gap loses that event only, and one internal error names the sink. `TestC10CallbackFailureClosesTheInput`: a sink, `FirstPacket`, `Progress` or `Walk` callback that panics or calls `runtime.Goexit` leaves no input file open; `FirstPacket` and `Progress` panics are counted and the pass goes on. `TestC10SinkErrorStillStops`: a sink's error still stops the pass. `TestPanicRecovered`: a sink that panics at every transaction | no lock exists to be left held |
+| C11 Shutdown while a callback is abandoned | n/a | no shutdown: a pass ends when its callback returns, and nothing is abandoned |
+| C12 No callback is configured | n/a | a `Sink` is required; `FirstPacket` and `Progress` cost one nil check when unset |
+
 ## 4. Oracle: Wireshark's dissector
 
 Where `tshark` is installed, `TestTsharkOracle` in `interop/tshark_test.go` (build tag `interop`, `make interop`; an advisory, non-gating CI job on Linux; `MBTRACE_REQUIRE_INTEROP=1` fails it without tshark) runs it over a generated trace and compares per transaction: MBAP transaction ID, unit, function code, reference number, word/bit count, exception code and request/response linking. The field names were checked with `tshark -G fields | grep -i modbus` on tshark 4.6.9 and are mapped in the test. Differences are triaged by hand: tshark is a reference, not the truth (its pairing heuristics are its own); a confirmed bug on either side gets a regression fixture.

@@ -42,8 +42,8 @@ type FileSummary struct {
 	TSOSegments uint64 `json:"tso_segments"`
 	// InternalErrors are recovered panics, the first 100 of
 	// InternalErrorCount; a non-zero count is a bug worth reporting: in the
-	// library, or in the caller's Sink when it was a call of the sink that
-	// did not return normally.
+	// library, or in the caller's callback when the message starts with its
+	// name ("sink: ", "FirstPacket: ", "Progress: ").
 	InternalErrors     []InternalError `json:"internal_errors,omitempty"`
 	InternalErrorCount uint64          `json:"internal_error_count,omitempty"`
 	// Error is set when the read ended early on a damaged file: the text
@@ -152,8 +152,9 @@ type Quality struct {
 }
 
 // InternalError is a recovered panic while decoding one packet (Frame 0:
-// while flushing at the end of the trace); a Sink call for that packet that
-// did not return normally is recorded the same way.
+// while flushing at the end of the trace). A panic in a call of the
+// caller's Sink, FirstPacket or Progress for that packet is recorded the
+// same way, with a message that starts with the callback's name.
 type InternalError struct {
 	Frame   uint64 `json:"frame"` // within the input being read when it happened
 	Message string `json:"message"`

@@ -245,7 +245,7 @@ xstats, err := subtrace.Extract(ctx, f, opts.ScanOptions, subtrace.Options{Selec
 err = trace.Walk(ctx, f, opts.ScanOptions, fn)              // every raw packet with its connection ID
 ```
 
-A `Sink` returning an error stops the pass. It is called synchronously on the goroutine of the pass and owns the events it is given; a call that does not return normally is contained and counted like the decoding of a packet that does not (`internal_errors`), and the pass goes on. `Analyze` honors `ctx` between packets and reports progress through an optional `Progress(bytesRead, total)` callback (rate-limited by the library).
+A `Sink` returning an error stops the pass. It is called synchronously on the goroutine of the pass and owns the events it is given; a call that panics is contained and counted (`internal_errors`, message `sink: …`): that event is lost, the state change that emitted it completes, and the pass goes on. `FirstPacket` and `Progress` are contained the same way; a `runtime.Goexit` ends the pass with its input closed ([API.md](API.md), Callbacks). `Analyze` honors `ctx` between packets and reports progress through an optional `Progress(bytesRead, total)` callback (rate-limited by the library).
 
 **CLI** (implemented; modbusctl conventions):
 

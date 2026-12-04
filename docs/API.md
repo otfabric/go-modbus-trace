@@ -45,13 +45,25 @@ has the table, with the reason for each default and its counter). `Analyze` keep
 that closed. The flow list `Scan` returns is its result and grows with the number of connections, about 450
 bytes each, up to `Limits.MaxFlows`.
 
-Callbacks: a `Sink`, a `Walk` function and `Progress` are called synchronously on the goroutine that runs the
-pass, one call at a time. An event belongs to the sink that receives it, with everything it points to: the
+Callbacks: a `Sink`, `Options.FirstPacket`, `ScanOptions.Progress`, a `Walk` function and an `mbtcp.Sink`
+are called synchronously on the goroutine that runs the pass (for `mbtcp.Sink`, the caller of
+`Framer.Write`, `Gap` or `Close`), one call at a time. Calls never overlap within a pass; separate passes on
+one `File` run independently. An event belongs to the sink that receives it, with everything it points to: the
 library neither reads nor changes it afterwards. A `Frame` belongs to the caller of `Frames`; its `Payload`
 is a part of its `Data`, not a copy. A `RawPacket`'s `Data` is valid only during the `Walk` callback. A
-callback may call `Frames` and start other passes on the same `File`. A `Sink` call that does not return
-normally is contained like the decoding of a packet that does not: counted in `InternalErrorCount`, and the
-pass goes on without an error; return an error to stop a pass.
+callback may call `Frames` and start other passes on the same `File`; an `mbtcp.Sink` must not call back into
+the framer that calls it.
+
+- Locks, deadlines and capacity: the library holds no lock while a callback runs and starts no goroutine,
+  so nothing waits for a callback but its own pass. A callback gets no context; the pass checks its own
+  `ctx` between packets, so a callback that blocks holds up its own pass until it returns, and only that
+  pass. There is no execution budget to exhaust and no `Close`: a pass ends when its callback returns.
+- Failure: a `Sink`, `FirstPacket` or `Progress` call that panics is contained. The panic is counted in
+  `InternalErrorCount` and listed in `InternalErrors` with a message starting `sink: `, `FirstPacket: ` or
+  `Progress: `; for a `Sink` only that event is lost, the state change that emitted it completes, and the pass
+  goes on without an error. A panic in a `Walk` function or an `mbtcp.Sink` reaches the caller. A callback
+  that calls `runtime.Goexit` ends the goroutine of the pass. In every case the input file being read is
+  closed. Return an error from a `Sink` or a `Walk` function to stop a pass.
 
 Errors to test with `errors.Is`: `trace.ErrFormat`, `trace.ErrCorrupt` (a damaged file: the summary up to the
 damage is returned too, and `FileSummary.Error` has the text; the error also wraps its cause, for example

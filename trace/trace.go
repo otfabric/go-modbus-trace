@@ -136,8 +136,11 @@ func (p *part) open() (io.ReadCloser, error) {
 		}
 		return io.NopCloser(p.stream), nil
 	}
-	return os.Open(p.path)
+	return openInput(p.path)
 }
+
+// openInput opens an input file; the tests count what it opened and closed.
+var openInput = func(path string) (io.ReadCloser, error) { return os.Open(path) }
 
 // Limits bound memory. Zero values take the defaults. What a pass holds at
 // most is the sum of the limits and the fixed state of the tracked
@@ -252,7 +255,10 @@ type ScanOptions struct {
 	// Limits bound memory; zero fields take DefaultLimits.
 	Limits Limits
 	// Progress, if set, is called about every 4 MiB of input with the input
-	// bytes read and the total (-1 for a stream).
+	// bytes read and the total (-1 for a stream). It is called like a Sink:
+	// on the goroutine of the pass, one call at a time, with nothing held; a
+	// panic in it is counted in FileSummary.InternalErrors with a message
+	// starting "Progress: " and the pass goes on.
 	Progress func(read, total int64)
 }
 
