@@ -1,5 +1,18 @@
 # go-modbus-trace Releases
 
+## v0.9.10
+
+**Date:** 2026-12-12
+**Previous release:** v0.9.9
+
+No library code changes.
+
+### Changed
+
+- Built on go-serial v0.7.0 (was v0.5.0), which go-modbus's serial transports use (go-serial RELEASE.md, v0.6.0 and v0.7.0). Both go-serial releases are additive, and a port opened with go-serial's defaults behaves as before. go-modbus is unchanged.
+
+---
+
 ## v0.9.9
 
 **Date:** 2026-12-05
