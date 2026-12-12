@@ -1,5 +1,18 @@
 # go-modbus-trace Releases
 
+## v0.9.12
+
+**Date:** 2026-12-12
+**Previous release:** v0.9.11
+
+Patch release: a dependency move only. The API, the decoders and `mbtracectl` are unchanged.
+
+### Changed
+
+- go-modbus v1.35.0 (was v1.34.1) in go.mod (go-modbus RELEASE.md, v1.35.0). go-modbus is used only by the tests (the loopback `tcp://` client and server of LA6 and LA10), and `cmd/mbtracectl` does not require it, so nothing changes for a user of the library or the tool; a module that requires go-modbus-trace now sees go-modbus v1.35.0 as its minimum in the module graph. The tests pass with the race detector. docs/ARCHITECTURE.md names the new requirement.
+
+---
+
 ## v0.9.11
 
 **Date:** 2026-12-12
