@@ -1,5 +1,19 @@
 # go-modbus-trace Releases
 
+## v0.9.11
+
+**Date:** 2026-12-12
+**Previous release:** v0.9.10
+
+No library code changes.
+
+### Changed
+
+- Tests use go-modbus v1.33.2 (was v1.32.0) (go-modbus RELEASE.md, v1.33.0..v1.33.2). The library and `mbtracectl` do not import go-modbus outside tests.
+
+- docs/ARCHITECTURE.md states go-modbus v1.33.2.
+---
+
 ## v0.9.10
 
 **Date:** 2026-12-12
