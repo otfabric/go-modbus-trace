@@ -111,7 +111,7 @@ Triaged so far (tshark 4.6.9):
 
 ## 5. Pinned tools
 
-The Makefile pins `mbcapctl` (`MBCAPCTL_VERSION`, go-modbus-capture v0.0.2) and `modbusctl` (`MODBUSCTL_VERSION`: its v3 tags are not Go module versions, so the pin is the pseudo-version of the v3.2.0 commit), never `@latest`. `make tools` installs both with `go install`; `make replay` runs `TestReplayEndToEnd` (LA10) with `MBTRACE_REQUIRE_TOOLS=1`, so a missing tool fails. The CI job `replay` does both. Locally the test finds the tools through `$MBCAPCTL` and `$MODBUSCTL` or `PATH`, and skips with a message when they are absent.
+The Makefile pins `mbcapctl` (`MBCAPCTL_VERSION`, go-modbus-capture v0.3.0) and `modbusctl` (`MODBUSCTL_VERSION`: its v3 tags are not Go module versions, so the pin is the pseudo-version of the v3.8.0 commit), never `@latest`. `make tools` installs both with `go install`; `make replay` runs `TestReplayEndToEnd` (LA10) with `MBTRACE_REQUIRE_TOOLS=1`, so a missing tool fails. The CI job `replay` does both. Locally the test finds the tools through `$MBCAPCTL` and `$MODBUSCTL` or `PATH`, and skips with a message when they are absent.
 
 LA10 scripts a client polling holding registers, coils and a paged FC43 identity, exports MBCAP, JSON Lines and long CSV, checks each with `mbcapctl verify`, then serves the capture with `modbusctl server static --at` and `server replay --speed 1000 --loops 1` and reads it back with a go-modbus client: the values equal the script's. For the replay the test reads until the last values are served, within a deadline of 10 s; it does not wait a fixed time.
 
