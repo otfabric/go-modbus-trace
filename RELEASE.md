@@ -1,5 +1,19 @@
 # go-modbus-trace Releases
 
+## v0.9.13
+
+**Date:** 2026-12-13
+**Previous release:** v0.9.12
+
+Patch release of `mbtracectl`. The library is unchanged.
+
+### Changed
+
+- `mbtracectl` is built on go-modbus-trace v0.9.12 (was v0.9.7) (go-modbus-trace RELEASE.md, v0.9.8..v0.9.12). It gains the fixes of v0.9.8 for the callbacks that `mbtracectl analyze` passes: a panic in its `FirstPacket` selector is counted as an internal error of the file instead of ending the command, a panic in its sink at a connection's opening no longer loses that connection's later transactions, and every pass closes its input however it ends. v0.9.9..v0.9.12 move only go-modbus-trace's test dependencies; `mbtracectl` does not require go-modbus. Its output on a clean trace is unchanged.
+- The output hashes of `testdata/plant.outputs.json` are regenerated with `make golden`: the four `export.mbcap*` outputs record the library that wrote them (`export.library`). The other outputs keep their hashes.
+
+---
+
 ## v0.9.12
 
 **Date:** 2026-12-12
