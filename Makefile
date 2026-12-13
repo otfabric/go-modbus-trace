@@ -45,9 +45,9 @@ FUZZ_TARGETS = ./internal/pcapio:FuzzPcapReader ./internal/pcapio:FuzzPcapngRead
 
 # The tools the replay test runs (TESTING.md section 5), pinned. modbusctl's
 # v3 tags are not Go module versions (its module path has no /v3), so it is
-# pinned by the pseudo-version of its v3.2.0 commit.
-MBCAPCTL_VERSION  = v0.0.2
-MODBUSCTL_VERSION = v0.0.0-20261015074520-c75d3676a93c
+# pinned by the pseudo-version of its v3.8.0 commit.
+MBCAPCTL_VERSION  = v0.3.0
+MODBUSCTL_VERSION = v0.0.0-20261213151802-7b727cd61987
 
 # docsync release of docs-check (DOC-008).
 DOCSYNC_VERSION := v0.4.0
