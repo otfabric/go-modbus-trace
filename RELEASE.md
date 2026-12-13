@@ -1,5 +1,19 @@
 # go-modbus-trace Releases
 
+## v0.9.14
+
+**Date:** 2026-12-13
+**Previous release:** v0.9.13
+
+Patch release: a dependency move only. The API, the decoders and `mbtracectl` are unchanged.
+
+### Changed
+
+- `export/mbcapexport` and `mbtracectl` are built on go-modbus-capture v0.3.0 (was v0.2.2) (go-modbus-capture RELEASE.md, v0.3.0). v0.3.0 puts a memory budget on the operations that hold a whole capture (`capture.ReadAll`, `edit.Merge`, `edit.Split`, `mbcsv.WriteWide`); go-modbus-trace calls none of them, it writes captures through the streaming writers, so no export is refused. v0.3.0 writes the same bytes as before. docs/ARCHITECTURE.md names the new requirement.
+- The output hashes of `testdata/plant.outputs.json` are regenerated with `make golden`: the four `export.mbcap*` outputs record the capture library that wrote them (`export.capture_library`). The other outputs keep their hashes.
+
+---
+
 ## v0.9.13
 
 **Date:** 2026-12-13
