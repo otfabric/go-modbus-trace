@@ -14,7 +14,7 @@ It never captures live and never sends anything: the trace is its only input. Th
 
 ## Organisation standards
 
-This repository follows **otfabric/engineering policy 1.9**, profile **protocol-library** (`.otfabric/policy.yaml`, mode `enforce`).
+This repository follows **otfabric/engineering policy 1.11**, profile **protocol-library** (`.otfabric/policy.yaml`, mode `enforce`).
 
 ## Read these, in this order
 

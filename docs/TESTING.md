@@ -83,7 +83,7 @@ The lifecycle contract rows of otfabric/engineering `standards/lifecycle.md`, fo
 
 ## 3c. Callback isolation matrix
 
-The callback regression rows C1 to C12 of otfabric/engineering `standards/concurrency.md` (policy 1.8, CONC-R01 and CONC-R02). The application code the library calls is a `trace.Sink`, `Options.FirstPacket`, `ScanOptions.Progress`, a `Walk` function and an `mbtcp.Sink` (inventory and contract: [API.md](API.md), Callbacks). Each runs synchronously on the goroutine of its own pass: the library holds no lock while it runs, starts no goroutine, has no execution budget, no `Close` and no deadline of its own, so each is a synchronous callback in the sense of requirement 3, on a goroutine that serves only its own pass.
+The callback regression rows C1 to C12 of otfabric/engineering `standards/concurrency.md` (policy 1.8, CONC-R01 and CONC-R02). The application code the library calls is a `trace.Sink`, `Options.FirstPacket`, `ScanOptions.Progress`, a `Walk` function, an `mbtcp.Sink`, and `mbcapexport.Open` with the `capture.Writer` it returns (inventory and contract: [API.md](API.md), Callbacks). `Open` and its writer run synchronously on the goroutine of `Export`, after the pass, one call at a time, with no lock held, and a panic in them reaches the caller of `Export`. Each of the others runs synchronously on the goroutine of its own pass: the library holds no lock while it runs, starts no goroutine, has no execution budget, no `Close` and no deadline of its own, so each is a synchronous callback in the sense of requirement 3, on a goroutine that serves only its own pass.
 
 | Row | Covered by | |
 |---|---|---|
@@ -99,6 +99,10 @@ The callback regression rows C1 to C12 of otfabric/engineering `standards/concur
 | C10 A callback panics or calls `runtime.Goexit` | `TestC10SinkPanicLosesOnlyItsEvent`: a sink that panics once at `conn.open`, at a transaction or at a gap loses that event only, and one internal error names the sink. `TestC10CallbackFailureClosesTheInput`: a sink, `FirstPacket`, `Progress` or `Walk` callback that panics or calls `runtime.Goexit` leaves no input file open; `FirstPacket` and `Progress` panics are counted and the pass goes on. `TestC10SinkErrorStillStops`: a sink's error still stops the pass. `TestPanicRecovered`: a sink that panics at every transaction | no lock exists to be left held |
 | C11 Shutdown while a callback is abandoned | n/a | no shutdown: a pass ends when its callback returns, and nothing is abandoned |
 | C12 No callback is configured | n/a | a `Sink` is required; `FirstPacket` and `Progress` cost one nil check when unset |
+
+## 3d. Security-event capacity
+
+Security-event capacity (OBS-R03, policy 1.11): no mechanism to test. The library has no logger, metrics hook or observation queue. A `Sink` is called synchronously, so a slow sink delays its own pass and no event is dropped for lack of capacity. Malformed input and reached limits are also counted in `FileSummary`, each in its own counter, whatever the sink does.
 
 ## 4. Oracle: Wireshark's dissector
 

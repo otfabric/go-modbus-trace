@@ -88,6 +88,8 @@ type Open func(h capture.Header) (capture.Writer, error)
 
 Open returns the writer for a capture with header h.
 
+Open and the methods of the writer it returns are called synchronously on the goroutine of Export, after the pass, one call at a time, with no lock held; a panic in them reaches the caller of Export.
+
 ### type Options
 
 ```go

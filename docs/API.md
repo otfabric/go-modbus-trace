@@ -64,6 +64,9 @@ the framer that calls it.
   goes on without an error. A panic in a `Walk` function or an `mbtcp.Sink` reaches the caller. A callback
   that calls `runtime.Goexit` ends the goroutine of the pass. In every case the input file being read is
   closed. Return an error from a `Sink` or a `Walk` function to stop a pass.
+- Export: `mbcapexport.Open` and the methods of the `capture.Writer` it returns are called synchronously on
+  the goroutine of `Export`, after the pass, one call at a time, with no lock held; a panic in them reaches
+  the caller of `Export`.
 
 Errors to test with `errors.Is`: `trace.ErrFormat`, `trace.ErrCorrupt` (a damaged file: the summary up to the
 damage is returned too, and `FileSummary.Error` has the text; the error also wraps its cause, for example
