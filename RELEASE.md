@@ -1,5 +1,18 @@
 # go-modbus-trace Releases
 
+## v0.9.15
+
+**Date:** 2027-01-01
+**Previous release:** v0.9.14
+
+Patch release: a dependency move only. The API, the decoders and `mbtracectl` are unchanged.
+
+### Changed
+
+- The tests run on go-modbus v1.35.2 (was v1.35.0) (go-modbus RELEASE.md, v1.35.1..v1.35.2). No package outside the tests imports it, so nothing changes for an importer but the version in go.mod.
+
+---
+
 ## v0.9.14
 
 **Date:** 2026-12-13
