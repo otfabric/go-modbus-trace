@@ -187,11 +187,14 @@ func TestC10CallbackFailureClosesTheInput(t *testing.T) {
 		{name: "Walk panic", fail: boom},
 		{name: "Walk Goexit", fail: goexit},
 	}
-	// Progress comes every 4 MiB of input: its trace carries one call.
+	// Progress comes every 4 MiB of input: its trace carries one call. The
+	// volume is UDP, since TCP payload of any port is framed byte by byte, which
+	// takes seconds under the race detector with coverage of every package.
 	big, _ := build(t, tracetest.Options{}, func(b *tracetest.Builder) {
-		c := b.Conn(tracetest.ConnOptions{})
-		c.Write(tracetest.ToServer, tracetest.WriteOpts{}, tracetest.Frame{Raw: make([]byte, 5<<20)})
-		c.Close()
+		client, server := tracetest.MustEndpoint("10.0.0.1:40000"), tracetest.MustEndpoint("10.0.0.2:502")
+		for range 5 << 20 / (32 << 10) {
+			b.UDP(0, client, server, make([]byte, 32<<10))
+		}
 	})
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
